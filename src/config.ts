@@ -1,7 +1,7 @@
 import { productionReady, type PipelinePolicy } from './features/pipeline/policy'
 
 /**
- * The pipeline behavior this build ships with. Tag `v1.0` used `firstRelease`;
- * 1.1 switched to `productionReady` after Measure showed where 1.0 broke.
+ * The pipeline behavior this build ships with. Set it to `firstRelease` to reproduce 1.0;
+ * see docs/measure-scenarios.md.
  */
 export const ACTIVE_POLICY: PipelinePolicy = productionReady

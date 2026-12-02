@@ -39,12 +39,16 @@ final class HybridSpeechEngine: HybridSpeechEngineSpec {
   private var recognizer: OpaquePointer?
   private var recognizerStrings = CStrings()
 
-  var isDiarizerLoaded: Bool { lock.withLock { diarizer != nil } }
-  var isTranscriberLoaded: Bool { lock.withLock { recognizer != nil } }
+  // Set while an unload is queued, so JS never sees a model as loaded right before it's freed.
+  private var diarizerUnloadPending = false
+  private var transcriberUnloadPending = false
+
+  var isDiarizerLoaded: Bool { lock.withLock { diarizer != nil && !diarizerUnloadPending } }
+  var isTranscriberLoaded: Bool { lock.withLock { recognizer != nil && !transcriberUnloadPending } }
 
   deinit {
-    try? unloadDiarizer()
-    try? unloadTranscriber()
+    freeDiarizer()
+    freeTranscriber()
   }
 
   // MARK: - Diarization
@@ -85,16 +89,23 @@ final class HybridSpeechEngine: HybridSpeechEngineSpec {
     try runDiarization(path: recordingPath, speakerCount: Int32(speakerCount), progress: nil)
   }
 
+  /// Frees the diarizer after any queued work finishes, so a run in progress never sees a freed handle.
   func unloadDiarizer() throws {
+    lock.withLock { diarizerUnloadPending = true }
+    queue.async { [self] in freeDiarizer() }
+  }
+
+  private func freeDiarizer() {
     lock.withLock {
       if let diarizer { SherpaOnnxDestroyOfflineSpeakerDiarization(diarizer) }
       diarizer = nil
       diarizerStrings.free()
+      diarizerUnloadPending = false
     }
   }
 
   private func createDiarizer(segmentation: String, embedding: String) throws {
-    try unloadDiarizer()
+    freeDiarizer()
     var strings = CStrings()
     var config = SherpaOnnxOfflineSpeakerDiarizationConfig()
     config.segmentation.pyannote.model = strings.add(segmentation)
@@ -172,7 +183,7 @@ final class HybridSpeechEngine: HybridSpeechEngineSpec {
     let promise = Promise_void.pending()
     queue.async { [self] in
       do {
-        try unloadTranscriber()
+        freeTranscriber()
         var strings = CStrings()
         var config = SherpaOnnxOfflineRecognizerConfig()
         config.feat_config.sample_rate = Int32(WaveReader.sampleRate)
@@ -227,11 +238,18 @@ final class HybridSpeechEngine: HybridSpeechEngineSpec {
     return promise
   }
 
+  /// Frees the recognizer after any queued work finishes, so a run in progress never sees a freed handle.
   func unloadTranscriber() throws {
+    lock.withLock { transcriberUnloadPending = true }
+    queue.async { [self] in freeTranscriber() }
+  }
+
+  private func freeTranscriber() {
     lock.withLock {
       if let recognizer { SherpaOnnxDestroyOfflineRecognizer(recognizer) }
       recognizer = nil
       recognizerStrings.free()
+      transcriberUnloadPending = false
     }
     audio.clear()
   }

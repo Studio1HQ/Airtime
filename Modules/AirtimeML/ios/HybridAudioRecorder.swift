@@ -75,8 +75,20 @@ final class HybridAudioRecorder: HybridAudioRecorderSpec {
       input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
         self?.write(buffer, converter: converter)
       }
-      engine.prepare()
-      try engine.start()
+      do {
+        engine.prepare()
+        try engine.start()
+      } catch {
+        // Undo the setup so the next start() isn't refused as "already recording".
+        input.removeTap(onBus: 0)
+        lock.withLock {
+          file = nil
+          fileURL = nil
+        }
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        try? FileManager.default.removeItem(at: url)
+        throw error
+      }
       observeSession()
     }
   }

@@ -93,10 +93,18 @@ final class HybridModelStore: HybridModelStoreSpec {
             try? self.fileManager.removeItem(at: resumeURL)
             promise.resolve()
           } catch {
+            // A failed hash check or move leaves the temp file behind; it can be 219 MB.
+            try? self.fileManager.removeItem(at: location)
             promise.reject(error: error)
           }
         case let .failure(error, partial):
-          if resumable, let partial { try? partial.write(to: resumeURL) }
+          // Keep fresh resume data, and drop old data that can't be used again (HTTP errors give none,
+          // and Hugging Face's signed CDN redirects expire), so the next attempt doesn't reuse it forever.
+          if resumable, let partial {
+            try? partial.write(to: resumeURL)
+          } else {
+            try? self.fileManager.removeItem(at: resumeURL)
+          }
           promise.reject(error: error)
         }
       }

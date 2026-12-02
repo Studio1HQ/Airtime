@@ -30,7 +30,22 @@ export function isReady(installer: ModelInstaller, bundles: readonly ModelBundle
  * child span per file. The requests themselves go through URLSession, so Measure's network
  * monitoring records each one (status, duration, failures) without extra code.
  */
-export async function installBundles(
+// The Models screen and a recap can both ask for downloads. Running installs one at a time means
+// the second caller finds the files already there instead of downloading them twice.
+let activeInstall: Promise<void> = Promise.resolve()
+
+export function installBundles(
+  installer: ModelInstaller,
+  monitor: Monitor,
+  bundles: readonly ModelBundle[],
+  options: { resumable: boolean; onProgress?: (progress: DownloadProgress) => void; parent?: Span },
+): Promise<void> {
+  const run = activeInstall.catch(() => undefined).then(() => installNow(installer, monitor, bundles, options))
+  activeInstall = run
+  return run
+}
+
+async function installNow(
   installer: ModelInstaller,
   monitor: Monitor,
   bundles: readonly ModelBundle[],

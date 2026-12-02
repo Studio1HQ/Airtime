@@ -24,7 +24,13 @@ export function saveRecap(recap: SavedRecap): void {
 
 export function getRecap(id: string): SavedRecap | undefined {
   const raw = store.getString(id)
-  return raw === undefined ? undefined : (JSON.parse(raw) as SavedRecap)
+  if (raw === undefined) return undefined
+  try {
+    return JSON.parse(raw) as SavedRecap
+  } catch {
+    // One unreadable entry shouldn't take the whole history down.
+    return undefined
+  }
 }
 
 export function listRecaps(): SavedRecap[] {

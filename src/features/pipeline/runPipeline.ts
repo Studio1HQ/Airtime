@@ -80,10 +80,24 @@ export async function preloadModels(deps: PipelineDeps): Promise<void> {
  * phone. Each stage is a Measure span under one `recap` span, so a slow or failing stage shows
  * up with its timing, device and session.
  */
-export async function runPipeline(
+// The engines are shared, so recaps run one at a time. Leaving the Processing screen doesn't
+// cancel a run, and a second recap started meanwhile waits for the first instead of racing it.
+let activeRun: Promise<unknown> = Promise.resolve()
+
+export function runPipeline(
   recording: RecordingInput,
   deps: PipelineDeps,
   callbacks: PipelineCallbacks = {},
+): Promise<PipelineResult> {
+  const run = activeRun.catch(() => undefined).then(() => runPipelineNow(recording, deps, callbacks))
+  activeRun = run
+  return run
+}
+
+async function runPipelineNow(
+  recording: RecordingInput,
+  deps: PipelineDeps,
+  callbacks: PipelineCallbacks,
 ): Promise<PipelineResult> {
   const { installer, monitor, policy } = deps
   const device = installer.deviceInfo()
@@ -175,21 +189,25 @@ async function diarizeStage(
       }
       callbacks.onProgress?.({ stage: 'diarize', fraction: 0, detail: 'Finding speakers' })
 
-      const segments = policy.diarizeOnMainThread
-        ? speech.diarizeBlocking(recording.path, -1)
-        : await speech.diarize(recording.path, -1, (fraction) =>
-            callbacks.onProgress?.({ stage: 'diarize', fraction, detail: 'Finding speakers' }),
-          )
+      try {
+        const segments = policy.diarizeOnMainThread
+          ? speech.diarizeBlocking(recording.path, -1)
+          : await speech.diarize(recording.path, -1, (fraction) =>
+              callbacks.onProgress?.({ stage: 'diarize', fraction, detail: 'Finding speakers' }),
+            )
 
-      const speakers = new Set(segments.map((segment) => segment.speaker)).size
-      span.setAttributes({
-        segments: segments.length,
-        speakers,
-        audio_seconds: Math.round(recording.durationSeconds),
-        main_thread: policy.diarizeOnMainThread,
-      })
-      if (policy.unloadBetweenStages) speech.unloadDiarizer()
-      return segments
+        const speakers = new Set(segments.map((segment) => segment.speaker)).size
+        span.setAttributes({
+          segments: segments.length,
+          speakers,
+          audio_seconds: Math.round(recording.durationSeconds),
+          main_thread: policy.diarizeOnMainThread,
+        })
+        return segments
+      } finally {
+        // Free the models on failure too, not only after a successful run.
+        if (policy.unloadBetweenStages) speech.unloadDiarizer()
+      }
     },
     { parent },
   )
@@ -211,28 +229,31 @@ async function transcribeStage(
         await speech.loadTranscriber(pathOf(installer, transcriber, 0), pathOf(installer, transcriber, 1))
         span.checkpoint('model_loaded')
       }
-      const turns = buildTurns(segments)
-      const windows = transcriptionWindows(turns)
-      const texts: string[] = turns.map(() => '')
+      try {
+        const turns = buildTurns(segments)
+        const windows = transcriptionWindows(turns)
+        const texts: string[] = turns.map(() => '')
 
-      for (let index = 0; index < windows.length; index += 1) {
-        const window = windows[index]
-        if (window === undefined) continue
-        callbacks.onProgress?.({
-          stage: 'transcribe',
-          fraction: index / windows.length,
-          detail: `Transcribing ${index + 1} of ${windows.length}`,
-        })
-        const text = (await speech.transcribe(recording.path, window.start, window.end)).trim()
-        if (text.length > 0) {
-          const previous = texts[window.turnIndex] ?? ''
-          texts[window.turnIndex] = previous.length > 0 ? `${previous} ${text}` : text
+        for (let index = 0; index < windows.length; index += 1) {
+          const window = windows[index]
+          if (window === undefined) continue
+          callbacks.onProgress?.({
+            stage: 'transcribe',
+            fraction: index / windows.length,
+            detail: `Transcribing ${index + 1} of ${windows.length}`,
+          })
+          const text = (await speech.transcribe(recording.path, window.start, window.end)).trim()
+          if (text.length > 0) {
+            const previous = texts[window.turnIndex] ?? ''
+            texts[window.turnIndex] = previous.length > 0 ? `${previous} ${text}` : text
+          }
         }
-      }
 
-      span.setAttributes({ turns: turns.length, windows: windows.length })
-      if (policy.unloadBetweenStages) speech.unloadTranscriber()
-      return turns.map((turn, index) => ({ start: turn.start, end: turn.end, speaker: turn.speaker, text: texts[index] ?? '' }))
+        span.setAttributes({ turns: turns.length, windows: windows.length })
+        return turns.map((turn, index) => ({ start: turn.start, end: turn.end, speaker: turn.speaker, text: texts[index] ?? '' }))
+      } finally {
+        if (policy.unloadBetweenStages) speech.unloadTranscriber()
+      }
     },
     { parent },
   )
@@ -253,48 +274,50 @@ async function summarizeStage(
         await llm.load(pathOf(installer, languageModel), policy.llmContextTokens, policy.llmGpuLayers)
         span.checkpoint('model_loaded')
       }
-      const transcript = transcriptText(leaderboard, policy.maxTranscriptWords)
-      if (transcript.words === 0) {
-        if (policy.unloadBetweenStages) llm.unload()
-        return { summary: 'No speech was transcribed.', actions: [], generation: emptyGeneration() }
-      }
+      try {
+        const transcript = transcriptText(leaderboard, policy.maxTranscriptWords)
+        if (transcript.words === 0) {
+          return { summary: 'No speech was transcribed.', actions: [], generation: emptyGeneration() }
+        }
 
-      let firstToken = true
-      const generate = async (prompt: ChatPrompt, maxTokens: number, stream: boolean) => {
-        let text = ''
-        const stats = await llm.generate(prompt.system, prompt.user, maxTokens, (token) => {
-          if (firstToken) {
-            span.checkpoint('first_token')
-            firstToken = false
-          }
-          text += token
-          if (stream) callbacks.onToken?.(token)
+        let firstToken = true
+        const generate = async (prompt: ChatPrompt, maxTokens: number, stream: boolean) => {
+          let text = ''
+          const stats = await llm.generate(prompt.system, prompt.user, maxTokens, (token) => {
+            if (firstToken) {
+              span.checkpoint('first_token')
+              firstToken = false
+            }
+            text += token
+            if (stream) callbacks.onToken?.(token)
+          })
+          return { text: text.trim(), stats }
+        }
+
+        callbacks.onProgress?.({ stage: 'summarize', fraction: 0, detail: 'Writing the summary' })
+        const summary = await generate(summaryPrompt(transcript.text), SUMMARY_MAX_TOKENS, true)
+        span.checkpoint('summary_done')
+
+        callbacks.onProgress?.({ stage: 'summarize', fraction: 0.6, detail: 'Finding next steps' })
+        const nextSteps = await generate(nextStepsPrompt(transcript.text), NEXT_STEPS_MAX_TOKENS, false)
+        const actions = parseNextSteps(nextSteps.text)
+
+        const generation = combine(summary.stats, nextSteps.stats)
+        span.setAttributes({
+          model: languageModel.id,
+          context_tokens: policy.llmContextTokens,
+          prompt_tokens: generation.promptTokens,
+          generated_tokens: generation.generatedTokens,
+          first_token_ms: Math.round(generation.firstTokenMs),
+          tokens_per_second: Math.round(generation.tokensPerSecond * 10) / 10,
+          next_steps: actions.length,
+          transcript_words: transcript.words,
+          transcript_truncated: transcript.truncated,
         })
-        return { text: text.trim(), stats }
+        return { summary: cleanSummary(summary.text), actions, generation }
+      } finally {
+        if (policy.unloadBetweenStages) llm.unload()
       }
-
-      callbacks.onProgress?.({ stage: 'summarize', fraction: 0, detail: 'Writing the summary' })
-      const summary = await generate(summaryPrompt(transcript.text), SUMMARY_MAX_TOKENS, true)
-      span.checkpoint('summary_done')
-
-      callbacks.onProgress?.({ stage: 'summarize', fraction: 0.6, detail: 'Finding next steps' })
-      const nextSteps = await generate(nextStepsPrompt(transcript.text), NEXT_STEPS_MAX_TOKENS, false)
-      const actions = parseNextSteps(nextSteps.text)
-
-      const generation = combine(summary.stats, nextSteps.stats)
-      span.setAttributes({
-        model: languageModel.id,
-        context_tokens: policy.llmContextTokens,
-        prompt_tokens: generation.promptTokens,
-        generated_tokens: generation.generatedTokens,
-        first_token_ms: Math.round(generation.firstTokenMs),
-        tokens_per_second: Math.round(generation.tokensPerSecond * 10) / 10,
-        next_steps: actions.length,
-        transcript_words: transcript.words,
-        transcript_truncated: transcript.truncated,
-      })
-      if (policy.unloadBetweenStages) llm.unload()
-      return { summary: cleanSummary(summary.text), actions, generation }
     },
     { parent },
   )

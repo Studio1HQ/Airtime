@@ -23,7 +23,7 @@ final class HybridMeasureBridge: HybridMeasureBridgeSpec {
 
   func trackError(name: String, message: String, stack: String, attributesJson: String) throws {
     guard isEnabled else { return }
-    // The domain carries the JS error name so different error types group separately.
+    // The JS error name goes in the domain and message, so it shows on each error in Measure.
     let error = NSError(
       domain: "JavaScript.\(name)",
       code: 0,
