@@ -69,7 +69,7 @@ What it captures in Airtime, across the app and the AI inside it:
 
 The Measure iOS SDK is connected to TypeScript through the [`MeasureBridge`](Modules/MeasureBridge) Nitro module. App code uses it through a small wrapper in [`src/monitoring`](src/monitoring).
 
-[docs/measure-scenarios.md](docs/measure-scenarios.md) walks through two versions of the pipeline, a first release and an improved one, and what Measure shows for each.
+[docs/measure-scenarios.md](docs/measure-scenarios.md) walks through two versions of the pipeline, a first release and an improved one, and what Measure shows for each. In Simulator runs, 1.0 froze the UI on every recap (5 app hangs in 5 runs, 6.3–6.6 seconds each) and 1.1 on none.
 
 ## On-device models
 

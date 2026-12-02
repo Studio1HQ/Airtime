@@ -20,4 +20,26 @@ For bad network conditions, use the Network Link Conditioner (Xcode → Addition
 
 ## Results
 
-Filled in from real Simulator sessions once both versions have run.
+Five runs of the bundled 55-second sample conversation per version, on 2 December 2026. Device: iPhone 17 Pro Simulator, iOS 27.2, Release build, models already downloaded, Measure iOS SDK 0.18.0. Each run was a fresh launch with `AIRTIME_DEMO=sample`. All numbers below are read from Measure.
+
+| | 1.0 (`firstRelease`) | 1.1 (`productionReady`) |
+| --- | --- | --- |
+| App hangs | **5 in 5 recap sessions**, 6.26–6.62 s each, all on the main thread, all recovered | **0**. App-hang-free sessions: 100% |
+| `diarize` span | 6.4 s, `main_thread: true` | 6.3 s, `main_thread: false` |
+| `recap` trace (median) | 15.0 s (14.9–15.3) | 16.2 s (16.1–16.9) |
+| `models_preload` span | 6.5–6.9 s on every launch | none |
+| `summarize` span | `context_tokens: 32768`, 1.8 s to first token | `context_tokens: 4096`, 1.8 s to first token |
+| Summary output | Same 168-word transcript, 569 prompt tokens, 3 next steps | Same |
+
+What this shows:
+
+- **The hang is real and Measure catches every one.** Each 1.0 hang lines up with the `diarize` span in the session timeline: `recap_started`, the Processing screen, then an app hang about 2 seconds in (Measure's default threshold), then the Recap screen once diarization ends. Session replay is available for all five. In 1.1 the same work takes the same 6.3 seconds, but on a background queue, and no hangs were recorded.
+- **1.1 is about 1.2 seconds slower per recap**, and the trace shows why: each stage now has a `model_loaded` checkpoint 0.5–0.7 seconds after it starts, because models load right before their stage instead of at launch. That's the trade for not holding every model in memory for the whole session, and the trace makes the cost visible instead of guessed.
+- **1.0 pays 6.5 seconds of model loading on every launch** (`models_preload`), even when the user only opens the app to read an old recap.
+
+What these runs don't show:
+
+- **Memory.** Measure recorded no memory readings for these Simulator sessions, which matches its docs (available memory isn't recorded in the Simulator). The memory and 32K-context rows need a physical device, ideally an older one.
+- **History growth.** `history_load` stayed at 0 ms with about 30 saved recaps. The slowdown needs a much longer history to show.
+- **Downloads.** Models were already on the Simulator, so no `model_download` spans or HTTP events ran in this round. Repeating it with the models deleted and the Network Link Conditioner on would cover that row.
+- **Readable stack traces.** The hang stacks show NitroUI frames as raw addresses because no dSYM was uploaded, and small offset differences split the five hangs into four groups. Uploading dSYMs with the build would symbolicate them and group them as one issue.
