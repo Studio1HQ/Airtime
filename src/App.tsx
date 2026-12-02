@@ -39,7 +39,7 @@ export function App() {
         screenLayout={({ children, route }) => <ErrorBoundary area={route.name}>{children}</ErrorBoundary>}
       >
         <Stack.Screen name="Home" component={HomeScreen} options={{ title: 'Airtime', headerShown: false }} />
-        <Stack.Screen name="Record" component={RecordScreen} options={{ title: 'Record' }} />
+        <Stack.Screen name="Record" component={RecordScreen} options={{ title: '' }} />
         <Stack.Screen name="Processing" component={ProcessingScreen} options={{ title: '' }} />
         <Stack.Screen name="Recap" component={RecapScreen} options={{ title: '' }} />
         <Stack.Screen name="Models" component={ModelsScreen} options={{ title: 'Models' }} />

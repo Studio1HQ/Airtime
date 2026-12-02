@@ -1,7 +1,7 @@
 import { installBundles, type DownloadProgress } from '../models/modelManager'
 import { allBundles, languageModel, segmentation, speakerEmbedding, transcriber, type ModelBundle } from '../models/registry'
 import { buildLeaderboard, buildTurns, type Leaderboard, type Segment, type Turn } from '../recap/leaderboard'
-import { nextStepsPrompt, parseNextSteps, summaryPrompt, transcriptText, type ChatPrompt, type ParsedRecap } from '../recap/prompt'
+import { cleanSummary, nextStepsPrompt, parseNextSteps, summaryPrompt, transcriptText, type ChatPrompt, type ParsedRecap } from '../recap/prompt'
 import { errorMessage, withSpan, type Monitor, type Span } from '../../monitoring/types'
 import type { DiarizedSegment, GenerationStats, LanguageModelLike, ModelInstaller, SpeechEngineLike } from './engines'
 import type { PipelinePolicy } from './policy'
@@ -294,7 +294,7 @@ async function summarizeStage(
         transcript_truncated: transcript.truncated,
       })
       if (policy.unloadBetweenStages) llm.unload()
-      return { summary: summary.text, actions, generation }
+      return { summary: cleanSummary(summary.text), actions, generation }
     },
     { parent },
   )

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { buildLeaderboard } from '../src/features/recap/leaderboard'
-import { nextStepsPrompt, parseNextSteps, summaryPrompt, transcriptText } from '../src/features/recap/prompt'
+import { cleanSummary, nextStepsPrompt, parseNextSteps, summaryPrompt, transcriptText } from '../src/features/recap/prompt'
 
 const board = buildLeaderboard(
   [
@@ -41,5 +41,16 @@ describe('parseNextSteps', () => {
 
   test('ignores prose and "none"', () => {
     expect(parseNextSteps('Here are the steps:\n- none')).toEqual([])
+  })
+})
+
+describe('cleanSummary', () => {
+  test('drops lead-ins and keeps two sentences', () => {
+    expect(cleanSummary('Meetings summary: They met. They planned a test. Then more.')).toBe('They met. They planned a test.')
+    expect(cleanSummary('Here are the two summaries:\n\n1. The team met. They agreed.')).toBe('The team met. They agreed.')
+  })
+
+  test('keeps text without sentence punctuation', () => {
+    expect(cleanSummary('They talked about lunch')).toBe('They talked about lunch')
   })
 })

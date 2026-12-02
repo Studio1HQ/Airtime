@@ -10,7 +10,12 @@ import { audioRecorder, launchEnvironment } from '../services'
  * Values: `sample` (analyze the bundled clip), `record`, `models`, `settings`, `recap` (latest).
  * Without the variable the app starts normally.
  */
+let handled = false
+
 export async function runDemoLaunch(navigation: Navigation): Promise<void> {
+  // Once per launch: Home mounts again after a recap, and must not start another run.
+  if (handled) return
+  handled = true
   const demo = launchEnvironment.value('AIRTIME_DEMO')
   switch (demo) {
     case 'sample': {

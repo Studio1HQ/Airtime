@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'nitro-ui-renderer'
-import { useNavigation } from 'nitro-ui-navigation'
 import { Icon } from '../components/Icon'
 import { Pressable } from '../components/Pressable'
 import { Screen } from '../components/Screen'
 import { formatDuration } from '../features/recap/leaderboard'
 import { formatTime } from '../lib/formatDate'
+import { AnalysisView } from './ProcessingScreen'
+import type { Routes } from './routes'
 import { measure } from '../monitoring/measure'
 import { audioRecorder } from '../services'
 import { colors, spacing } from '../theme'
-import type { Navigation } from './routes'
 
 const METER_BARS = 28
 
 export function RecordScreen() {
-  const navigation = useNavigation<Navigation>()
   const [recording, setRecording] = useState(false)
   const [seconds, setSeconds] = useState(0)
   const [levels, setLevels] = useState<number[]>(() => new Array(METER_BARS).fill(0))
   const [message, setMessage] = useState<string | undefined>()
+  const [analysis, setAnalysis] = useState<Routes['Processing'] | undefined>()
   const startedAt = useRef(0)
 
   useEffect(() => {
@@ -88,13 +88,16 @@ export function RecordScreen() {
         setMessage('That was too short. Record at least a few seconds of conversation.')
         return
       }
-      navigation.replace('Processing', { ...result, title: `Recording at ${formatTime(Date.now())}` })
+      measure.screen('Processing')
+      setAnalysis({ ...result, title: `Recording at ${formatTime(Date.now())}` })
     } catch (error) {
       setRecording(false)
       measure.error(error, { screen: 'Record', action: 'stop' })
       setMessage('Recording could not be saved.')
     }
   }
+
+  if (analysis !== undefined) return <AnalysisView recording={analysis} />
 
   return (
     <Screen>

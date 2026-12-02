@@ -1,9 +1,9 @@
 import { speakerName, type Leaderboard } from './leaderboard'
 
 /**
- * Two short prompts instead of one long one. In testing, LFM2.5-350M wrote a good summary and a
- * clean list of next steps when each was its own request, and drifted when asked for both at once.
- * The transcript goes inside <transcript> tags so the model treats it as a document to read.
+ * Two short prompts instead of one long one. In testing on real transcripts, LFM2.5-350M wrote a
+ * good summary and a clean list of next steps when each was its own request, with the transcript
+ * first (inside <transcript> tags) and the instruction after it.
  */
 export interface ChatPrompt {
   system: string
@@ -40,14 +40,14 @@ export function transcriptText(board: Leaderboard, maxWords: number): Transcript
 export function summaryPrompt(transcript: string): ChatPrompt {
   return {
     system: 'You write short meeting summaries.',
-    user: `Summarize this conversation in two sentences.\n\n<transcript>\n${transcript}\n</transcript>`,
+    user: `<transcript>\n${transcript}\n</transcript>\n\nSummarize the conversation above in two sentences, under 45 words. Reply with the summary only.`,
   }
 }
 
 export function nextStepsPrompt(transcript: string): ChatPrompt {
   return {
     system: 'You extract action items from meeting transcripts.',
-    user: `What did people agree to do next? Reply with a short bulleted list, one task per line, starting with "- ".\n\n<transcript>\n${transcript}\n</transcript>`,
+    user: `<transcript>\n${transcript}\n</transcript>\n\nWhat did people agree to do next? Reply with a short bulleted list of at most three tasks, one per line, starting with "- ".`,
   }
 }
 
@@ -65,5 +65,17 @@ export function parseNextSteps(text: string): string[] {
     if (step === undefined || step.toLowerCase() === 'none') continue
     if (steps.includes(step) === false) steps.push(step)
   }
-  return steps.slice(0, 5)
+  return steps.slice(0, 3)
+}
+
+/** Removes lead-ins such as "Summary:" or "Here is the summary:" and keeps at most two sentences. */
+export function cleanSummary(text: string): string {
+  let cleaned = text.trim().replace(/^(here (is|are)[^:\n]*:|[a-z ]*summary:)\s*/i, '')
+  cleaned = cleaned.replace(/^\d+\.\s*/, '').replace(/\s+/g, ' ').trim()
+  const sentences = cleaned.match(/[^.!?]+[.!?]+/g)
+  if (sentences === null) return cleaned
+  return sentences
+    .slice(0, 2)
+    .map((sentence) => sentence.trim())
+    .join(' ')
 }

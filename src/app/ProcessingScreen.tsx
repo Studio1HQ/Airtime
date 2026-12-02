@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'nitro-ui-renderer'
-import { useNavigation, useRoute } from 'nitro-ui-navigation'
+import { useRoute } from 'nitro-ui-navigation'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { Icon } from '../components/Icon'
@@ -9,11 +9,13 @@ import { Screen } from '../components/Screen'
 import { runPipeline, type PipelineProgress, type PipelineStage } from '../features/pipeline/runPipeline'
 import { formatDuration } from '../features/recap/leaderboard'
 import { withBackgroundTime } from '../lib/backgroundTime'
+import { measure } from '../monitoring/measure'
 import { errorMessage } from '../monitoring/types'
 import { pipelineDeps } from '../services'
 import { newRecapId, saveRecap } from '../storage/recaps'
 import { colors, spacing } from '../theme'
-import type { Navigation, Routes } from './routes'
+import { RecapView } from './RecapScreen'
+import type { Routes } from './routes'
 
 const STAGES: { stage: PipelineStage; label: string; icon: string }[] = [
   { stage: 'models', label: 'Get the models', icon: 'arrow.down.circle' },
@@ -23,8 +25,17 @@ const STAGES: { stage: PipelineStage; label: string; icon: string }[] = [
 ]
 
 export function ProcessingScreen() {
-  const navigation = useNavigation<Navigation>()
   const { params } = useRoute() as { params: Routes['Processing'] }
+  return <AnalysisView recording={params} />
+}
+
+/**
+ * Runs the pipeline for one recording and shows its progress. When it finishes, the same screen
+ * shows the recap, so Back always returns to Home.
+ */
+export function AnalysisView({ recording }: { recording: Routes['Processing'] }) {
+  const params = recording
+  const [recapId, setRecapId] = useState<string | undefined>()
   const [progress, setProgress] = useState<PipelineProgress>({ stage: 'models', fraction: 0, detail: 'Starting' })
   const [streamed, setStreamed] = useState('')
   const [failure, setFailure] = useState<string | undefined>()
@@ -58,7 +69,8 @@ export function ProcessingScreen() {
           firstTokenMs: result.generation.firstTokenMs,
           tokensPerSecond: result.generation.tokensPerSecond,
         })
-        navigation.replace('Recap', { id })
+        measure.screen('Recap')
+        setRecapId(id)
       })
       .catch((error: unknown) => {
         // runPipeline already reported the error to Measure.
@@ -68,6 +80,8 @@ export function ProcessingScreen() {
         running.current = false
       })
   }, [attempt])
+
+  if (recapId !== undefined) return <RecapView id={recapId} />
 
   const activeIndex = STAGES.findIndex((item) => item.stage === progress.stage)
 

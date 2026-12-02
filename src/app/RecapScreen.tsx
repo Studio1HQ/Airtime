@@ -13,7 +13,12 @@ import type { Routes } from './routes'
 
 export function RecapScreen() {
   const { params } = useRoute() as { params: Routes['Recap'] }
-  const saved = getRecap(params.id)
+  return <RecapView id={params.id} />
+}
+
+/** The recap for one saved conversation. Also shown in place when an analysis finishes. */
+export function RecapView({ id }: { id: string }) {
+  const saved = getRecap(id)
 
   if (saved === undefined) {
     return (
