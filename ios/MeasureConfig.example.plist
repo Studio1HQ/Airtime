@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Copy to ios/NitroUI/MeasureConfig.plist (gitignored) and fill in the values from
+     the Apps section of your Measure dashboard. -->
+<plist version="1.0">
+<dict>
+	<key>ApiKey</key>
+	<string>msrsh_your_api_key</string>
+	<key>ApiUrl</key>
+	<string>https://your-api-url.measure.sh</string>
+</dict>
+</plist>

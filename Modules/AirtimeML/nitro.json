@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "airtimeml"
+  ],
+  "apple": {
+    "moduleName": "AirtimeML"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "airtimeml"
+    ],
+    "cxxLibName": "AirtimeML"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

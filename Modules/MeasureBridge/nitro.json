@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "measurebridge"
+  ],
+  "apple": {
+    "moduleName": "MeasureBridge"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "measurebridge"
+    ],
+    "cxxLibName": "MeasureBridge"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
