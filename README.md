@@ -4,7 +4,11 @@
 
 Airtime is a complete app, not a model demo: recording, a history of saved recaps, navigation, settings, model downloads and storage, with on-device AI as one feature inside it. Measure monitors the whole app, from launch and screens to the AI steps.
 
-<!-- Screenshots: docs/images/ -->
+<p align="center">
+  <img src="docs/images/home.png" width="250" alt="Home screen" />
+  <img src="docs/images/analyzing.png" width="250" alt="Analyzing a recording on the phone" />
+  <img src="docs/images/recap.png" width="250" alt="Recap with summary, next steps, timeline and leaderboard" />
+</p>
 
 ## Tech stack
 

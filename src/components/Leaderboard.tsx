@@ -17,11 +17,15 @@ export function Leaderboard({ speakers }: { speakers: readonly SpeakerStats[] })
             </View>
             <ProgressBar fraction={speaker.share} color={speakerColor(speaker.speaker)} />
             <Text fontSize={13} color={colors.textMuted}>
-              {`${formatDuration(speaker.talkSeconds)} talking · ${speaker.turns} turns · ${speaker.interruptions} interruptions`}
+              {`${formatDuration(speaker.talkSeconds)} talking · ${plural(speaker.turns, 'turn')} · ${plural(speaker.interruptions, 'interruption')}`}
             </Text>
           </View>
         </View>
       ))}
     </View>
   )
+}
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`
 }
